@@ -140,9 +140,9 @@ const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 nameBox.value=load('camel-name','');
 nameBox.addEventListener('input',()=>save('camel-name',nameBox.value));
 
-// إعدادات الأدمن للحذف المباشر
+// إعدادات الأدمن للحذف النهائي
 const ADMIN_PIN='2026';
-let isAdmin=false,tapCount=0,tapTimer=null;
+let isAdmin=false,tapCount=0,tapTimer=null,busyDelete=false;
 $('leadTitle').addEventListener('click',()=>{
  tapCount++;
  clearTimeout(tapTimer);
@@ -157,24 +157,34 @@ $('leadTitle').addEventListener('click',()=>{
 
 const DB='https://jaml-d21f6-default-rtdb.firebaseio.com/scores';
 let dev=load('camel-dev','');if(!dev){dev=Date.now().toString(36)+Math.random().toString(36).slice(2,8);save('camel-dev',dev)}
-let mine=load('camel-mine',{}),all={},online=null,queue=Promise.resolve();
+let mine=load('camel-mine',{}),banned=load('camel-banned',{}),all={},online=null,queue=Promise.resolve();
 const keyOf=n=>dev+'_'+[...n].reduce((h,c)=>(h*31+c.codePointAt(0))>>>0,7).toString(36);
-const valid=e=>e&&typeof e.n==='string'&&Number.isFinite(e.s)&&Number.isFinite(e.t);
+const valid=e=>e&&!e.deleted&&typeof e.n==='string'&&Number.isFinite(e.s)&&Number.isFinite(e.t);
 
 async function removeScore(k,name){
- if(!confirm('متأكد تبي تحذف "'+name+'" من المتصدرين؟'))return;
- delete all[k];
+ if(!confirm('متأكد تبي تحذف "'+name+'" نهائياً؟'))return;
+ busyDelete=true;
+ banned[k]=true;
+ save('camel-banned',banned);
+ all[k]={deleted:true,t:Date.now()};
  if(mine[k]){delete mine[k];save('camel-mine',mine)}
  render();
  try{
-  await fetch(DB+'/'+k+'.json',{method:'DELETE'});
+  // نحذف السجل ونضع علامة deleted:true حتى لو جهاز اللاعب الثاني شغال يمسح نسخته وما يرجع يرفعه
+  await fetch(DB+'/'+k+'.json',{method:'PUT',body:JSON.stringify({deleted:true,t:Date.now()})});
  }catch(e){}
+ finally{
+  busyDelete=false;
+ }
 }
 
 function render(){
  const list={...all},myName=nameBox.value.trim().slice(0,16);
- for(const [k,e] of Object.entries(mine))if(valid(e)&&!(list[k]?.s>e.s))list[k]=e;
- const rows=Object.entries(list).filter(([,e])=>valid(e)).sort(([,a],[,b])=>b.s-a.s).slice(0,50);
+ for(const [k,e] of Object.entries(mine)){
+  if(banned[k]||list[k]?.deleted){delete mine[k];save('camel-mine',mine);continue}
+  if(valid(e)&&!(list[k]?.s>e.s))list[k]=e;
+ }
+ const rows=Object.entries(list).filter(([k,e])=>!banned[k]&&valid(e)).sort(([,a],[,b])=>b.s-a.s).slice(0,50);
  $('board').replaceChildren(...rows.map(([k,e],i)=>{
   const li=document.createElement('li');
   if(i===0)li.className='top1';else if(i===1)li.className='top2';else if(i===2)li.className='top3';
@@ -194,16 +204,38 @@ function render(){
  }));
  $('mode').textContent=(isAdmin?'👑 وضع الأدمن مفعل · ':'')+(online===false?'غير متصل 📴':online?'مباشر 🟢':'جاري التحميل…');
 }
-async function send(k){const r=await fetch(DB+'/'+k+'.json',{method:'PUT',body:JSON.stringify(mine[k]),keepalive:true});if(!r.ok)throw 0}
+async function send(k){
+ if(banned[k]||all[k]?.deleted)return;
+ const r=await fetch(DB+'/'+k+'.json',{method:'PUT',body:JSON.stringify(mine[k]),keepalive:true});
+ if(!r.ok)throw 0;
+}
 function record(v){
  const n=nameBox.value.trim().slice(0,16);if(!n)return;
- const k=keyOf(n);mine[k]={n,s:Math.max(v,mine[k]?.s||0,all[k]?.s||0),t:Date.now()};save('camel-mine',mine);render();
+ const k=keyOf(n);
+ if(banned[k]||all[k]?.deleted){
+  // إذا كان محذوف سابقاً وأنت الحين سجلت من جديد، نفك الحظر عن مفتاحك فقط
+  if(v>0){delete banned[k];save('camel-banned',banned)}else return;
+ }
+ mine[k]={n,s:Math.max(v,mine[k]?.s||0,all[k]?.s||0),t:Date.now()};save('camel-mine',mine);render();
  queue=queue.then(()=>send(k)).catch(()=>{online=false;render()});
 }
 async function refresh(){
- try{const r=await fetch(DB+'.json',{cache:'no-store'});if(!r.ok)throw 0;all=await r.json()||{};
-  for(const k of Object.keys(mine))if(valid(mine[k])&&!(all[k]?.s>=mine[k].s))await send(k);
-  online=true}catch(e){online=false}
+ if(busyDelete)return;
+ try{
+  const r=await fetch(DB+'.json',{cache:'no-store'});if(!r.ok)throw 0;
+  const data=await r.json()||{};
+  all=data;
+  for(const k of Object.keys(mine)){
+   if(all[k]?.deleted){
+    // السيرفر يقول هذا الاسم انحذف، نحذفه من ذاكرة الجهاز نهائياً
+    delete mine[k];
+    save('camel-mine',mine);
+   }else if(!banned[k]&&valid(mine[k])&&!(all[k]?.s>=mine[k].s)){
+    await send(k);
+   }
+  }
+  online=true;
+ }catch(e){online=false}
  render();
 }
 refresh();setInterval(()=>{if(!document.hidden)refresh()},5000);render();
