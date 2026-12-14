@@ -10,7 +10,7 @@ html,body{margin:0;height:100%;background:radial-gradient(circle at top,#3d2656,
 main{height:100dvh;min-height:100vh;max-width:900px;margin:auto;display:flex;flex-direction:column;gap:10px;padding:10px}
 header,nav{gap:10px;display:flex;justify-content:space-between;align-items:center;font-weight:700;flex:none}
 h1{margin:0;font-size:1.25rem;text-shadow:0 2px 8px rgba(0,0,0,.4)}
-canvas{display:block;width:100%;flex:1;min-height:260px;border-radius:20px;touch-action:none;box-shadow:0 12px 32px rgba(0,0,0,.5);border:2px solid rgba(255,244,220,.16)}
+#c{display:block;width:100%;flex:1;min-height:260px;border-radius:20px;touch-action:none;box-shadow:0 12px 32px rgba(0,0,0,.5);border:2px solid rgba(255,244,220,.16)}
 button{flex:1;font:800 1.25rem system-ui;padding:18px;border:0;border-radius:16px;background:linear-gradient(180deg,#ffc567,#f39c2b);color:#2b1b3d;touch-action:none;box-shadow:0 5px 0 #b86b0d,0 8px 16px rgba(0,0,0,.35);transition:transform .07s,box-shadow .07s;cursor:pointer}
 button:active:not(:disabled){transform:translateY(3px);box-shadow:0 2px 0 #b86b0d}
 #duck{background:linear-gradient(180deg,#a3e8dc,#6bc2b4);box-shadow:0 5px 0 #3f8f82,0 8px 16px rgba(0,0,0,.35)}
@@ -28,13 +28,13 @@ input{font:600 1rem system-ui;padding:14px;border-radius:14px;border:2px solid #
 #p1 .leadbtn{padding:16px;font-size:1.15rem;background:linear-gradient(180deg,#ffe066,#f5b700);box-shadow:0 5px 0 #a87b00}
 
 /* صفحات المتجر والمتصدرين */
-#p3,#p4{justify-content:flex-start;height:auto;min-height:100%;gap:12px;padding-bottom:28px}
-.item{display:flex;align-items:center;gap:12px;background:linear-gradient(180deg,rgba(75,52,104,.9),rgba(53,36,75,.9));border:1px solid rgba(255,255,255,.1);border-radius:18px;padding:9px 12px;box-shadow:0 6px 14px rgba(0,0,0,.25)}
-.item canvas{width:86px;height:72px;flex:none;background:rgba(0,0,0,.2);border-radius:12px}
-.item span{flex:1;font-weight:700;text-align:right;font-size:1rem}
+#p3,#p4{justify-content:flex-start;height:auto;min-height:100%;gap:10px;padding-bottom:28px}
+.item{display:flex;align-items:center;gap:12px;background:linear-gradient(180deg,rgba(75,52,104,.9),rgba(53,36,75,.9));border:1px solid rgba(255,255,255,.1);border-radius:16px;padding:8px 12px;box-shadow:0 4px 12px rgba(0,0,0,.22)}
+.item canvas{display:block;width:86px;height:72px;min-height:72px;flex:none;background:rgba(0,0,0,.2);border-radius:12px}
+.item span{flex:1;font-weight:700;text-align:right;font-size:.98rem}
 .item button{padding:11px 14px;font-size:.95rem;flex:none}
 button:disabled{opacity:.5;cursor:default}
-.item small{display:block;font-weight:400;font-size:.8rem;opacity:.88;color:#ffd94a;margin-top:2px}
+.item small{display:block;font-weight:400;font-size:.78rem;opacity:.88;color:#ffd94a;margin-top:2px}
 [data-tab]{opacity:.65;padding:12px 8px;font-size:1rem}
 [data-tab]:disabled{opacity:1;background:linear-gradient(180deg,#a3e8dc,#6bc2b4);box-shadow:0 4px 0 #3f8f82}
 
@@ -226,7 +226,6 @@ const rect=(a,b,w,h,c,r=0)=>{x.fillStyle=c;x.beginPath();x.roundRect?x.roundRect
 const oval=(a,b,rx,ry,c)=>{x.fillStyle=c;x.beginPath();x.ellipse(a,b,rx,ry,0,0,7);x.fill()};
 const tri=(c,p)=>{x.fillStyle=c;x.beginPath();x.moveTo(p[0],p[1]);for(let i=2;i<p.length;i+=2)x.lineTo(p[i],p[i+1]);x.fill()};
 
-// الحيوانات + أخوياك وأستاذ شاولي في نفس القسم
 const ANIMALS={
  camel:['الجمل',0,'الغبار ما يأثر عليه'],
  goat:['التيس',40,'ينط أعلى'],
