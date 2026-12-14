@@ -142,12 +142,25 @@ function sfx(type){
 }
 $('mute').onclick=()=>{muted=!muted;$('mute').textContent=muted?'🔇':'🔊'};
 
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
+const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+
+// فرمتة تلقائية لإصدار الموسم الجديد (v2) حتى يطلب الاسم من البداية وتختفي الأسماء القديمة
+const GAME_VER='v2';
+if(load('camel-ver','')!==GAME_VER){
+ try{
+  localStorage.removeItem('camel-name');
+  localStorage.removeItem('camel-mine');
+  localStorage.removeItem('camel-best');
+  localStorage.removeItem('camel-banned');
+ }catch(e){}
+ save('camel-ver',GAME_VER);
+}
+
 let best=0;try{best=+localStorage.getItem('camel-best')||0}catch(e){}
 let state='ready',y,vy,jumps=0,duck,obs,items,powerups,fx=[],shake=0,speed,score,next,t=0,deadAt=0;
 let magT=0,turboT=0,shield=0,safe=0,petCd=0;
 const nameBox=$('name');
-const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
-const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 nameBox.value=load('camel-name','');
 nameBox.addEventListener('input',()=>save('camel-name',nameBox.value));
 
@@ -178,10 +191,11 @@ $('adminBtn').addEventListener('click',()=>{
 syncAdminUI();
 
 const BASE_DB='https://jaml-d21f6-default-rtdb.firebaseio.com';
-const DB=BASE_DB+'/scores';
-const BAN_DB=BASE_DB+'/banned_names';
+const DB=BASE_DB+'/scores_v2';
+const BAN_DB=BASE_DB+'/banned_v2';
+const EPOCH_DB=BASE_DB+'/epoch_v2';
 let dev=load('camel-dev','');if(!dev){dev=Date.now().toString(36)+Math.random().toString(36).slice(2,8);save('camel-dev',dev)}
-let mine=load('camel-mine',{}),all={},bannedNames={},online=null,queue=Promise.resolve();
+let mine=load('camel-mine',{}),all={},bannedNames={},localEpoch=load('camel-epoch',0),online=null,queue=Promise.resolve();
 const keyOf=n=>dev+'_'+[...n].reduce((h,c)=>(h*31+c.codePointAt(0))>>>0,7).toString(36);
 const cleanName=n=>String(n||'').trim().toLowerCase().replace(/[.#$\[\]\/]/g,'_');
 const isBanned=n=>Boolean(n&&bannedNames[cleanName(n)]);
@@ -192,7 +206,6 @@ async function removeScore(k,name){
  busyDelete=true;
  const cn=cleanName(name);
  if(cn)bannedNames[cn]=true;
- // نحذف كل السجلات اللي تحمل نفس الاسم في السيرفر
  const toPurge=[k];
  for(const [otherK,otherE] of Object.entries(all)){
   if(otherE&&cleanName(otherE.n)===cn&&!toPurge.includes(otherK))toPurge.push(otherK);
@@ -204,7 +217,6 @@ async function removeScore(k,name){
  save('camel-mine',mine);
  render();
  try{
-  // نحط الاسم في قائمة الحظر المركزية في Firebase عشان يختفي من عند كل الأجهزة فوراً
   if(cn)await fetch(BAN_DB+'/'+encodeURIComponent(cn)+'.json',{method:'PUT',body:JSON.stringify(true)});
   await Promise.all(toPurge.map(pk=>fetch(DB+'/'+pk+'.json',{method:'PUT',body:JSON.stringify({deleted:true,t:Date.now()})})));
  }catch(e){}
@@ -214,11 +226,26 @@ async function removeScore(k,name){
 }
 
 $('wipeAll').addEventListener('click',async()=>{
- if(!confirm('تحذير: هذا بيحذف كل الأسماء من المتصدرين عند الجميع! متأكد؟'))return;
+ if(!confirm('تحذير: هذا بيفرمت قائمة المتصدرين عند كل اللاعبين ويرجعهم من البداية! متأكد؟'))return;
  busyDelete=true;
- all={};mine={};save('camel-mine',mine);render();
- try{await fetch(DB+'.json',{method:'DELETE'})}catch(e){}
- finally{busyDelete=false;refresh()}
+ const newEpoch=Date.now();
+ localEpoch=newEpoch;save('camel-epoch',localEpoch);
+ all={};mine={};bannedNames={};
+ save('camel-mine',mine);
+ nameBox.value='';save('camel-name','');
+ best=0;try{localStorage.removeItem('camel-best')}catch(e){}
+ render();
+ try{
+  await Promise.all([
+   fetch(DB+'.json',{method:'DELETE'}),
+   fetch(BAN_DB+'.json',{method:'DELETE'}),
+   fetch(EPOCH_DB+'.json',{method:'PUT',body:JSON.stringify(newEpoch)})
+  ]);
+ }catch(e){}
+ finally{
+  busyDelete=false;
+  alert('تمت الفرمتة بنجاح! اللعبة رجعت جديدة عند الكل.');
+ }
 });
 
 $('unbanAll').addEventListener('click',async()=>{
@@ -252,7 +279,7 @@ function render(){
   }
   return li;
  }));
- $('mode').textContent=(isAdmin?'👑 وضع الأدمن مفعل · ':'')+(online===false?'غير متصل 📴':online?'مباشر 🟢':'جاري التحميل…');
+ $('mode').textContent=(isAdmin?'👑 وضع الأدمن مفعل · ':'')+(online===false?'غير متصل 📴':online?(rows.length?'مباشر 🟢':'لا يوجد متصدرين بعد · كن الأول! 🏆'):'جاري التحميل…');
 }
 async function send(k){
  const entry=mine[k];
@@ -270,11 +297,21 @@ function record(v){
 async function refresh(){
  if(busyDelete)return;
  try{
-  const [rScores,rBans]=await Promise.all([
+  const [rScores,rBans,rEpoch]=await Promise.all([
    fetch(DB+'.json',{cache:'no-store'}),
-   fetch(BAN_DB+'.json',{cache:'no-store'})
+   fetch(BAN_DB+'.json',{cache:'no-store'}),
+   fetch(EPOCH_DB+'.json',{cache:'no-store'})
   ]);
   if(!rScores.ok)throw 0;
+  if(rEpoch.ok){
+   const srvEpoch=await rEpoch.json()||0;
+   if(srvEpoch>localEpoch){
+    localEpoch=srvEpoch;save('camel-epoch',localEpoch);
+    mine={};save('camel-mine',mine);
+    nameBox.value='';save('camel-name','');
+    best=0;try{localStorage.removeItem('camel-best')}catch(e){}
+   }
+  }
   all=await rScores.json()||{};
   if(rBans.ok)bannedNames=await rBans.json()||{};
   for(const k of Object.keys(mine)){
