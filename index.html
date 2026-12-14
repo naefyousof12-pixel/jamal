@@ -242,10 +242,11 @@ const ANIMALS={
  ostrich:['النعامة',250,'تنزل ببطء كأنها تطير'],
  potato:['محمد (راس البطاط)',270,'دب وراسه بطاطسة.. يتحمل صدمة عقبة كل 22 ثانية'],
  falcon:['الصقر',300,'ينط نطتين في الهواء (Double Jump)'],
+ aziz:['عبد العزيز (الدافور)',330,'دافور وذكي.. يضاعف النقاط +35% ويطوّل التيربو'],
  shawli:['أستاذ شاولي',400,'هيبة وقوي ومزبوط: نطتين بالهواء + درع + تيربو أطول']
 };
 
-const HUMANS=['fouad','mimi','leso','nasonji','potato','shawli'];
+const HUMANS=['fouad','mimi','leso','nasonji','potato','aziz','shawli'];
 
 const WEAR={
  fan:['head','طاقية بمروحة',30],
@@ -284,9 +285,9 @@ function human(k){
   x.beginPath();x.moveTo(px+o,top);x.lineTo(px+o+q,hy);x.stroke();
  };
 
- const isPotato=k==='potato',isShawli=k==='shawli',isLeso=k==='leso',isNasonji=k==='nasonji',isFouad=k==='fouad',isMimi=k==='mimi';
+ const isPotato=k==='potato',isShawli=k==='shawli',isLeso=k==='leso',isNasonji=k==='nasonji',isFouad=k==='fouad',isMimi=k==='mimi',isAziz=k==='aziz';
  const skinCol=isShawli?'#e5b88f':isPotato?'#e8be96':isNasonji?'#dba87c':'#e3b488';
- const shirtCol=isShawli?'#1f2937':isPotato?'#e07a5f':isLeso?'#ff758f':isNasonji?'#d62828':isMimi?'#72efdd':'#4ea8de';
+ const shirtCol=isShawli?'#1f2937':isPotato?'#e07a5f':isLeso?'#ff758f':isNasonji?'#d62828':isMimi?'#72efdd':isAziz?'#2ec4b6':'#4ea8de';
  const pantsCol=isShawli?'#111827':isPotato?'#3d405b':'#2b2d42';
 
  const bx=px+24;
@@ -301,6 +302,9 @@ function human(k){
  if(isShawli){
   tri('#ffffff',[bx+2,by-ry+2,bx+12,by-ry+2,bx+7,by+4]);
   tri('#d62828',[bx+5,by-ry+3,bx+9,by-ry+3,bx+7,by+6]);
+ }else if(isAziz){
+  // ياقة قميص مرتبة للدافور
+  tri('#ffffff',[bx+2,by-ry+2,bx+11,by-ry+2,bx+6,by-2]);
  }
 
  const hx=bx+(low?18:4);
@@ -319,6 +323,14 @@ function human(k){
   rect(hx-1,hy-1,11,4,'#222',2);
   rect(hx+2,hy-8,8,5,'#fff',1);rect(hx+4,hy-7,4,3,'#111');
   x.strokeStyle='#ffd94a';x.lineWidth=1.5;x.strokeRect(hx+2,hy-8,8,5);
+ }else if(isAziz){
+  // تسريحة دافور مرتبة + نظارة طبية دائرية كبيرة
+  oval(hx-2,hy-12,13,6,'#222');
+  rect(hx-12,hy-13,4,7,'#222',2);
+  oval(hx+6,hy-5,5,5,'#e0fbfc');
+  x.strokeStyle='#111';x.lineWidth=2;x.beginPath();x.arc(hx+6,hy-5,5,0,7);x.stroke();
+  oval(hx+7,hy-5,2,2,'#111');
+  oval(hx+6,hy+4,3.5,2,'#c85a53');
  }else if(isFouad){
   oval(hx-2,hy-12,13,6,'#2b1b17');
   oval(hx+2,hy-5,4.5,4.5,'#fff');oval(hx+10,hy-5,4.5,4.5,'#fff');
@@ -342,6 +354,11 @@ function human(k){
  }
 
  arm(24,1,skinCol,isPotato?7:5,by-ry+8,by+8);
+ if(isAziz){
+  // كتاب في يد عبد العزيز الدافور
+  rect(bx+12,by-2,12,15,'#ff9f1c',2);
+  rect(bx+14,by,8,11,'#fff4dc',1);
+ }
 
  A={hx,hy,bx,by,rx,ry,feet};
  dress();
@@ -535,7 +552,9 @@ function frame(now){
   }
 
   const v=(turboT>0?speed*1.45:speed)*(1+(skin==='penguin'?0:.12*air.rain));
-  dist+=v*dt;score+=dt*(turboT>0?18:10);
+  dist+=v*dt;
+  const ptsMult=skin==='aziz'?1.35:1;
+  score+=dt*(turboT>0?18:10)*ptsMult;
 
   const wasAir=y>0;
   vy-=(duck?3600:skin==='ostrich'&&vy<0?950:1900)*dt;
@@ -568,7 +587,7 @@ function frame(now){
     sfx('pow');burst(p.x,G-p.h,'#6be5ff',12);
     if(p.k==='mag')magT=6;
     else if(p.k==='shield')shield=1;
-    else if(p.k==='turbo')turboT=(skin==='wolf'||skin==='shawli')?5.5:3.8;
+    else if(p.k==='turbo')turboT=(skin==='wolf'||skin==='shawli'||skin==='aziz')?5.5:3.8;
     return false;
    }
    return p.x>-40;
@@ -592,16 +611,13 @@ function frame(now){
  x.globalAlpha=1;fx=fx.filter(f=>f.life>0);
  particles();veil();x.restore();
 
- // النقاط بخط صغير وواضح في الزاوية اليسار داخل فريم اللعبة
  rect(10,10,152,28,'rgba(31,19,45,.55)',9);
  x.textAlign='left';x.direction='rtl';x.fillStyle='#ffd94a';x.font='700 13px system-ui';
  x.fillText('النقاط '+(score|0)+' · الأعلى '+(best|0),18,28);
 
- // الطقس في المنتصف
  x.textAlign='center';x.fillStyle='#fff';x.font='700 15px system-ui';
  x.fillText(weather().name+' · '+['العملة بضعفين','الرؤية أضعف','الأرض زلقة','الدنيا ظلام'][WEATHER.indexOf(weather())],315,28);
 
- // القدرات الفعالة في الزاوية اليمين
  let badges=[];if(shield)badges.push('🛡️');if(magT>0)badges.push('🧲');if(turboT>0)badges.push('⚡');
  if(badges.length){
   rect(W-92,10,82,28,'rgba(31,19,45,.55)',9);
