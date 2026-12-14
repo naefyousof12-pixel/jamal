@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>هجّة الجمل</title>
+<meta name="claude:search" content="لعبة جري لا نهائية بالعربي: جمل يركض في الصحراء وينط فوق العقبات وينخفض تحت الصقور، والجو يتغير بين صحو وغبار ومطر وليل. تشبه ألعاب المتصفح الخفيفة، تنلعب باللمس أو لوحة المفاتيح.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+*{box-sizing:border-box;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#2b1b3d;color:#fff4dc;font-family:system-ui,sans-serif;overscroll-behavior:none}
+main{height:100%;max-width:900px;margin:auto;display:flex;flex-direction:column;gap:10px;padding:12px}
+header{display:flex;justify-content:space-between;align-items:center;font-weight:700}
+h1{margin:0;font-size:1.3rem}
+#stage{flex:1;min-height:0;max-height:520px;border-radius:16px;overflow:hidden;touch-action:none}
+canvas{display:block;width:100%;height:100%}
+nav{display:flex;gap:10px}
+button{flex:1;font:700 1.3rem system-ui;padding:22px;border:0;border-radius:16px;background:#ffb347;color:#2b1b3d;touch-action:none}
+#duck{background:#8fd3c8}
+main{height:auto;min-height:100%}
+#stage{flex:none;height:52vh;min-height:240px}
+input{font:600 1rem system-ui;padding:12px;border-radius:12px;border:0;background:#fff4dc;color:#2b1b3d;-webkit-user-select:text;user-select:text}
+section{background:#43305c;border-radius:16px;padding:12px 16px}
+h2{margin:0 0 6px;font-size:1.1rem}
+ol{margin:0;padding-inline-start:24px}
+li{padding:3px 0}
+li b{float:left}
+p{margin:6px 0 0;font-size:.85rem;opacity:.75}
+section{flex:none;position:sticky;top:0;z-index:1;padding:8px 14px}
+ol{max-height:92px;overflow-y:auto}
+li small{opacity:.65;margin-inline-start:8px}
+#stage{height:44vh;min-height:220px}
+[hidden]{display:none!important}
+.page{height:100%;max-width:420px;margin:auto;padding:24px;display:flex;flex-direction:column;justify-content:center;gap:16px;text-align:center}
+.page button{flex:none}
+.page h1{font-size:2rem}
+.big{font-size:5rem}
+#change{flex:none;padding:8px 10px;font-size:.85rem;border-radius:10px}
+</style>
+</head>
+<body>
+<div class="page" id="p1"><div class="big">🐪</div><h1>هجّة الجمل</h1><button id="go">يلا نبدأ</button></div>
+<form class="page" id="p2" hidden><h1>وش اسمك؟</h1>
+<input id="name" maxlength="16" placeholder="اكتب اسم اللاعب" aria-label="اسم اللاعب">
+<button>ادخل اللعبة</button><p>اسمك ونتيجتك ووقت لعبك تظهر في قائمة المتصدرين.</p></form>
+<main hidden>
+<header><h1>🐪 هجّة الجمل</h1><button id="change" type="button">غيّر الاسم</button><div>النقاط <span id="s">0</span> · الأعلى <span id="h">0</span></div></header>
+<section><h2>🏆 المتصدرين</h2><ol id="board"></ol><p id="mode">جاري التحميل…</p></section>
+<div id="stage"><canvas id="c" aria-label="ساحة اللعبة"></canvas></div>
+<nav><button id="jump">⬆ نط</button><button id="duck">⬇ انخفض</button></nav>
+</main>
+<script>
+const $=id=>document.getElementById(id),cv=$('c'),x=cv.getContext('2d');
+const W=600;let H=360,G=300;
+function size(){const r=cv.getBoundingClientRect(),d=devicePixelRatio||1;if(!r.width)return;H=W*r.height/r.width;G=H-55;cv.width=r.width*d;cv.height=r.height*d;x.setTransform(cv.width/W,0,0,cv.width/W,0,0)}
+addEventListener('resize',size);size();
+let best=0;try{best=+localStorage.getItem('camel-best')||0}catch(e){}
+let state='ready',y,vy,duck,obs,speed,score,next,t=0,deadAt=0;
+const nameBox=$('name');
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
+const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+nameBox.value=load('camel-name','');
+nameBox.addEventListener('input',()=>save('camel-name',nameBox.value));
+const DB='https://jaml-d21f6-default-rtdb.firebaseio.com/scores';
+let dev=load('camel-dev','');if(!dev){dev=Date.now().toString(36)+Math.random().toString(36).slice(2,8);save('camel-dev',dev)}
+let mine=load('camel-mine',{}),all={},online=null,queue=Promise.resolve();
+const keyOf=n=>dev+'_'+[...n].reduce((h,c)=>(h*31+c.codePointAt(0))>>>0,7).toString(36);
+const valid=e=>e&&typeof e.n==='string'&&Number.isFinite(e.s)&&Number.isFinite(e.t);
+function render(){
+ const list={...all};
+ for(const [k,e] of Object.entries(mine))if(valid(e)&&!(list[k]?.s>e.s))list[k]=e;
+ const rows=Object.values(list).filter(valid).sort((a,b)=>b.s-a.s).slice(0,50);
+ $('board').replaceChildren(...rows.map((e,i)=>{const li=document.createElement('li'),b=document.createElement('b'),w=document.createElement('small');li.textContent=(['🥇','🥈','🥉'][i]||'')+' '+e.n.slice(0,16);w.textContent='لعب '+new Date(e.t).toLocaleString('ar-SA-u-ca-gregory-nu-latn',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'});b.textContent=e.s;li.append(w,b);return li}));
+ $('mode').textContent=online===false?'ما قدرنا نتصل بالقائمة، تأكد من النت.':online?'قائمة مشتركة، تتحدث كل 5 ثواني.':'جاري التحميل…';
+}
+async function send(k){
+ const r=await fetch(DB+'/'+k+'.json',{method:'PUT',body:JSON.stringify(mine[k]),keepalive:true});
+ if(!r.ok)throw 0;
+}
+function record(v){
+ const n=nameBox.value.trim().slice(0,16);if(!n)return;
+ const k=keyOf(n);mine[k]={n,s:Math.max(v,mine[k]?.s||0,all[k]?.s||0),t:Date.now()};save('camel-mine',mine);render();
+ queue=queue.then(()=>send(k)).catch(()=>{online=false;render()});
+}
+async function refresh(){
+ try{const r=await fetch(DB+'.json',{cache:'no-store'});if(!r.ok)throw 0;all=await r.json()||{};
+  for(const k of Object.keys(mine))if(valid(mine[k])&&!(all[k]?.s>=mine[k].s))await send(k);
+  online=true}catch(e){online=false}
+ render();
+}
+refresh();setInterval(()=>{if(!document.hidden)refresh()},5000);
+render();
+const keep=()=>{if(state==='run')record(score|0)};
+setInterval(keep,5000);addEventListener('pagehide',keep);document.addEventListener('visibilitychange',()=>{if(document.hidden)keep()});
+(async()=>{try{
+ const c=window.claude;if(!c)return;
+ const [d,u]=await Promise.all([c.use('db'),c.use('user')]);
+ if(!d||!u)return;
+ uid=await u.id();if(!uid)return;db=d;
+ db.collection('scores').onSnapshot(q=>{shared=q.docs.flatMap(x=>clean(x.data()?.list));render()},()=>{failed=true;render()});
+ const mine=clean((await db.doc('scores/'+uid).get()).data()?.list);
+ if(mine.length){best=Math.max(best,...mine.map(e=>e.s));if(!nameBox.value)nameBox.value=mine.reduce((a,b)=>b.t>a.t?b:a).n;save('camel-name',nameBox.value);save('camel-best',best)}
+ push();render();
+}catch(e){}})();
+function reset(){y=0;vy=0;duck=false;obs=[];speed=300;score=0;next=1}
+reset();
+function jump(){
+ if(nameBox.value.trim())nameBox.blur();
+ if(state!=='run'){if(performance.now()-deadAt<500)return;if(!nameBox.value.trim()){nameBox.placeholder='✋ اكتب اسمك أول';nameBox.focus();return}reset();state='run';record(0)}
+ if(y===0)vy=680;
+}
+const main=document.querySelector('main');
+function show(el){[$('p1'),$('p2'),main].forEach(p=>p.hidden=p!==el);scrollTo(0,0)}
+const enter=()=>{show(main);size();record(0)};
+$('go').addEventListener('click',()=>nameBox.value.trim()?enter():show($('p2')));
+$('change').addEventListener('click',()=>{if(state==='run')record(score|0);state='ready';reset();show($('p2'))});
+$('p2').addEventListener('submit',e=>{e.preventDefault();if(!nameBox.value.trim()){nameBox.focus();return}nameBox.blur();save('camel-name',nameBox.value);state='ready';reset();enter()});
+const press=(el,down,up)=>{el.addEventListener('pointerdown',e=>{e.preventDefault();down()});if(up)['pointerup','pointercancel','pointerleave'].forEach(n=>el.addEventListener(n,up))};
+press($('jump'),jump);press(cv,jump);press($('duck'),()=>duck=true,()=>duck=false);
+addEventListener('keydown',e=>{if(main.hidden)return;if(e.code==='Space'||e.code==='ArrowUp'){e.preventDefault();if(!e.repeat)jump()}if(e.code==='ArrowDown'){e.preventDefault();duck=true}});
+addEventListener('keyup',e=>{if(e.code==='ArrowDown')duck=false});
+addEventListener('blur',()=>duck=false);
+
+const rect=(a,b,w,h,c,r=0)=>{x.fillStyle=c;x.beginPath();x.roundRect?x.roundRect(a,b,w,h,r):x.rect(a,b,w,h);x.fill()};
+const oval=(a,b,rx,ry,c)=>{x.fillStyle=c;x.beginPath();x.ellipse(a,b,rx,ry,0,0,7);x.fill()};
+const tri=(c,p)=>{x.fillStyle=c;x.beginPath();x.moveTo(p[0],p[1]);for(let i=2;i<p.length;i+=2)x.lineTo(p[i],p[i+1]);x.fill()};
+
+function camel(){
+ const low=duck&&y===0,px=70,base=G-y,run=state==='run'&&y===0?t*speed/22:0;
+ const body=base-(low?24:42),c='#b9733a',d='#8f5328';
+ [0,14,36,50].forEach((o,i)=>{const s=Math.sin(run+(i%2)*3.14)*7;x.strokeStyle=i%2?d:c;x.lineWidth=7;x.lineCap='round';x.beginPath();x.moveTo(px+o,body+8);x.lineTo(px+o+s,base-3);x.stroke()});
+ oval(px+25,body,35,17,c);
+ oval(px+22,body-14,18,low?11:17,c);
+ rect(px+9,body-(low?26:32),26,9,'#d6404f',4);
+ x.strokeStyle=c;x.lineWidth=11;x.beginPath();x.moveTo(px+52,body);
+ const hx=px+(low?86:70),hy=body-(low?-2:35);
+ x.quadraticCurveTo(px+74,body+6,hx,hy);x.stroke();
+ oval(hx+7,hy,14,8,c);oval(hx,hy-9,3,6,d);
+ oval(hx+7,hy-3,2.5,2.5,'#241422');
+}
+function obstacle(o){
+ const a=o.x,b=G;
+ if(o.k==='rock'){tri('#6d4c5c',[a,b,a+10,b-24,a+22,b-32,a+36,b-18,a+42,b]);tri('#8d6877',[a+10,b-24,a+22,b-32,a+24,b-12])}
+ else if(o.k==='jar'){for(let i=0;i<o.n;i++){const j=a+i*26;oval(j+12,b-17,13,17,'#c65d3b');rect(j+5,b-40,14,9,'#a3452a',2);rect(j+1,b-22,22,4,'#f3c677')}}
+ else if(o.k==='tent'){tri('#2f7f86',[a,b,a+32,b-48,a+64,b]);tri('#173f4a',[a+22,b,a+32,b-30,a+42,b])}
+ else{const f=Math.sin(t*12)*13,m=b-o.up;oval(a+24,m,20,7,'#4a2c2a');oval(a+6,m-3,7,6,'#f4e3c1');tri('#e6a23c',[a,m-4,a-8,m,a+1,m+1]);tri('#6e4036',[a+18,m-2,a+34,m-2,a+32,m-6-f]);oval(a+5,m-5,1.6,1.6,'#111')}
+}
+function spawn(){
+ const k=['rock','jar','tent','bird'][Math.random()*(score>150?4:3)|0],n=1+(Math.random()*2|0);
+ const o={k,x:W+20,n,w:{rock:42,jar:n*26,tent:64,bird:44}[k],h:{rock:30,jar:38,tent:42,bird:16}[k],up:0};
+ if(k==='bird')o.up=56;
+ obs.push(o);next=(330+Math.random()*260)/speed+.25;
+}
+function hit(o){
+ const low=duck&&y===0,l=76,r=o.k==='bird'&&low?150:145,bottom=y+6,top=y+(low?46:80);
+ const ob=o.k==='bird'?o.up-8:0,ot=o.k==='bird'?o.up+8:o.h;
+ return o.x+6<r&&o.x+o.w-6>l&&bottom<ot&&top>ob;
+}
+const WEATHER=[
+ {name:'☀️ صحو',top:[110,190,230],low:[255,214,150],dust:0,rain:0,night:0},
+ {name:'🌪️ غبار',top:[168,118,78],low:[222,170,105],dust:1,rain:0,night:0},
+ {name:'🌧️ مطر',top:[62,76,104],low:[140,152,168],dust:0,rain:1,night:0},
+ {name:'🌙 ليل',top:[22,16,52],low:[120,70,110],dust:0,rain:0,night:1}];
+const air=JSON.parse(JSON.stringify(WEATHER[0]));
+const weather=()=>WEATHER[(score/150|0)%WEATHER.length];
+function blend(dt){
+ const w=weather(),k=Math.min(1,dt*1.2);
+ ['top','low'].forEach(n=>air[n]=air[n].map((v,i)=>v+(w[n][i]-v)*k));
+ ['dust','rain','night'].forEach(n=>air[n]+=(w[n]-air[n])*k);
+}
+function particles(){
+ const s=performance.now()/1000;
+ if(air.rain>.02){x.globalAlpha=air.rain*.7;x.strokeStyle='#cfe4ff';x.lineWidth=1.5;x.beginPath();
+  for(let i=0;i<90;i++){const a=((i*83-s*180)%W+W)%W,b=(i*47+s*520)%G;x.moveTo(a,b);x.lineTo(a-4,b+13)}x.stroke()}
+ if(air.dust>.02){x.globalAlpha=air.dust*.2;rect(0,0,W,H,'#c98f4e');x.globalAlpha=air.dust*.7;
+  for(let i=0;i<70;i++){const a=((i*89-s*(330+i%5*40))%W+W)%W,b=(i*53)%H+Math.sin(s*3+i)*6;rect(a,b,9+i%3*4,2,'#f6d29a')}}
+ x.globalAlpha=1;
+}
+function sky(){
+ const night=air.night,rgb=a=>'rgb('+a.map(v=>v|0)+')';
+ const g=x.createLinearGradient(0,0,0,G);g.addColorStop(0,rgb(air.top));g.addColorStop(1,rgb(air.low));
+ x.fillStyle=g;x.fillRect(0,0,W,H);
+ x.globalAlpha=night;for(let i=0;i<30;i++)rect((i*137)%W,(i*71)%(G*.6),2,2,'#fff');
+ x.globalAlpha=Math.max(0,1-air.rain-air.dust*.6);
+ oval(500,Math.max(40,G*.22),26,26,night>.5?'#f4f0d8':'#ffdf6b');
+ x.globalAlpha=1;
+ [['#d99a6c',60,.1,230],['#c47f52',32,.25,170]].forEach(([c,h,s,w])=>{const off=(dist*s)%w;for(let a=-off-w;a<W+w;a+=w)oval(a+w/2,G,w*.75,h,c)});
+ rect(0,G,W,H-G,'#e8b56d');
+ for(let i=0;i<24;i++){const a=((i*97-dist)%W+W)%W;rect(a,G+9+(i*13)%40,7,2,'#b9824a')}
+}
+let dist=0,last=performance.now();
+function frame(now){
+ const dt=Math.min(.033,(now-last)/1000);last=now;
+ if(state==='run'){
+  t+=dt;speed=Math.min(620,speed+7*dt);dist+=speed*dt;score+=dt*10;
+  vy-=(duck?3600:1900)*dt;y=Math.max(0,y+vy*dt);if(y===0)vy=0;
+  if((next-=dt)<=0)spawn();
+  obs.forEach(o=>o.x-=speed*dt);obs=obs.filter(o=>o.x>-90);
+  if(obs.some(hit)){state='over';deadAt=now;record(score|0);if(score>best){best=score|0;try{localStorage.setItem('camel-best',best)}catch(e){}}}
+ }
+ blend(dt);sky();obs.forEach(obstacle);camel();particles();
+ x.textAlign='center';x.direction='rtl';x.fillStyle='#fff';x.font='700 18px system-ui';x.fillText(weather().name,300,26);
+ if(state!=='run'){rect(130,G*.3,340,86,'rgba(43,27,61,.85)',14);x.textAlign='center';x.direction='rtl';x.fillStyle='#fff4dc';x.font='700 26px system-ui';x.fillText(state==='ready'?'اضغط عشان تبدأ':'طحت! 🐪',300,G*.3+36);x.font='18px system-ui';x.fillText(state==='ready'?'نط فوق العقبات وانخفض تحت الصقر':'اضغط نط وحاول مرة ثانية',300,G*.3+66)}
+ $('s').textContent=score|0;$('h').textContent=best|0;
+ requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
