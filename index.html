@@ -42,15 +42,17 @@ button:disabled{opacity:.5;cursor:default}
 .board-wrap{background:linear-gradient(180deg,rgba(75,52,104,.92),rgba(44,29,63,.95));border:1.5px solid rgba(255,217,74,.28);border-radius:20px;padding:12px;box-shadow:0 10px 26px rgba(0,0,0,.35)}
 #mode{margin:0 0 10px;font-size:.82rem;opacity:.8}
 ol{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:7px}
-li{display:flex;align-items:center;gap:10px;background:rgba(255,255,255,.06);padding:9px 12px;border-radius:14px;font-size:.96rem;border:1px solid rgba(255,255,255,.06)}
+li{display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.06);padding:9px 10px;border-radius:14px;font-size:.96rem;border:1px solid rgba(255,255,255,.06)}
 li.top1{background:linear-gradient(90deg,rgba(255,217,74,.24),rgba(255,255,255,.06));border-color:rgba(255,217,74,.5)}
 li.top2{background:linear-gradient(90deg,rgba(210,220,235,.18),rgba(255,255,255,.05));border-color:rgba(210,220,235,.35)}
 li.top3{background:linear-gradient(90deg,rgba(205,140,85,.2),rgba(255,255,255,.05));border-color:rgba(205,140,85,.35)}
 li.me{box-shadow:inset 0 0 0 2px #8fd3c8}
-.rk{font-weight:800;min-width:28px;text-align:center;color:#ffd94a;font-size:1rem}
+.rk{font-weight:800;min-width:26px;text-align:center;color:#ffd94a;font-size:1rem}
 .nm{flex:1;font-weight:700;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.tm{font-size:.74rem;opacity:.68}
-.sc{font-weight:800;color:#ffd94a;background:rgba(0,0,0,.3);padding:3px 10px;border-radius:10px;font-size:.92rem}
+.tm{font-size:.72rem;opacity:.68}
+.sc{font-weight:800;color:#ffd94a;background:rgba(0,0,0,.3);padding:3px 9px;border-radius:10px;font-size:.9rem}
+.delbtn{flex:none;padding:5px 8px;font-size:.85rem;border-radius:10px;background:linear-gradient(180deg,#ff6b6b,#d62828);color:#fff;box-shadow:0 3px 0 #8a1515}
+.delbtn:active{transform:translateY(2px);box-shadow:0 1px 0 #8a1515}
 </style>
 </head>
 <body>
@@ -74,7 +76,7 @@ li.me{box-shadow:inset 0 0 0 2px #8fd3c8}
 </div>
 
 <div class="page" id="p4" hidden>
-  <h1>🏆 المتصدرين</h1>
+  <h1 id="leadTitle" style="cursor:pointer">🏆 المتصدرين</h1>
   <div class="board-wrap">
     <p id="mode">جاري التحميل…</p>
     <ol id="board"></ol>
@@ -138,16 +140,42 @@ const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 nameBox.value=load('camel-name','');
 nameBox.addEventListener('input',()=>save('camel-name',nameBox.value));
 
+// إعدادات الأدمن للحذف المباشر
+const ADMIN_PIN='2026';
+let isAdmin=false,tapCount=0,tapTimer=null;
+$('leadTitle').addEventListener('click',()=>{
+ tapCount++;
+ clearTimeout(tapTimer);
+ tapTimer=setTimeout(()=>tapCount=0,1200);
+ if(tapCount>=5){
+  tapCount=0;
+  if(isAdmin){isAdmin=false;render();return}
+  const pin=prompt('أدخل رمز الأدمن:');
+  if(pin===ADMIN_PIN){isAdmin=true;render()}
+ }
+});
+
 const DB='https://jaml-d21f6-default-rtdb.firebaseio.com/scores';
 let dev=load('camel-dev','');if(!dev){dev=Date.now().toString(36)+Math.random().toString(36).slice(2,8);save('camel-dev',dev)}
 let mine=load('camel-mine',{}),all={},online=null,queue=Promise.resolve();
 const keyOf=n=>dev+'_'+[...n].reduce((h,c)=>(h*31+c.codePointAt(0))>>>0,7).toString(36);
 const valid=e=>e&&typeof e.n==='string'&&Number.isFinite(e.s)&&Number.isFinite(e.t);
+
+async function removeScore(k,name){
+ if(!confirm('متأكد تبي تحذف "'+name+'" من المتصدرين؟'))return;
+ delete all[k];
+ if(mine[k]){delete mine[k];save('camel-mine',mine)}
+ render();
+ try{
+  await fetch(DB+'/'+k+'.json',{method:'DELETE'});
+ }catch(e){}
+}
+
 function render(){
  const list={...all},myName=nameBox.value.trim().slice(0,16);
  for(const [k,e] of Object.entries(mine))if(valid(e)&&!(list[k]?.s>e.s))list[k]=e;
- const rows=Object.values(list).filter(valid).sort((a,b)=>b.s-a.s).slice(0,50);
- $('board').replaceChildren(...rows.map((e,i)=>{
+ const rows=Object.entries(list).filter(([,e])=>valid(e)).sort(([,a],[,b])=>b.s-a.s).slice(0,50);
+ $('board').replaceChildren(...rows.map(([k,e],i)=>{
   const li=document.createElement('li');
   if(i===0)li.className='top1';else if(i===1)li.className='top2';else if(i===2)li.className='top3';
   if(myName&&e.n===myName)li.classList.add('me');
@@ -155,9 +183,16 @@ function render(){
   const nm=document.createElement('span');nm.className='nm';nm.textContent=e.n.slice(0,16);
   const tm=document.createElement('span');tm.className='tm';tm.textContent=new Date(e.t).toLocaleString('ar-SA-u-ca-gregory-nu-latn',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'});
   const sc=document.createElement('span');sc.className='sc';sc.textContent=e.s;
-  li.append(rk,nm,tm,sc);return li;
+  li.append(rk,nm,tm,sc);
+  if(isAdmin){
+   const del=document.createElement('button');
+   del.type='button';del.className='delbtn';del.textContent='🗑️';
+   del.onclick=()=>removeScore(k,e.n);
+   li.append(del);
+  }
+  return li;
  }));
- $('mode').textContent=online===false?'غير متصل 📴':online?'مباشر 🟢':'جاري التحميل…';
+ $('mode').textContent=(isAdmin?'👑 وضع الأدمن مفعل · ':'')+(online===false?'غير متصل 📴':online?'مباشر 🟢':'جاري التحميل…');
 }
 async function send(k){const r=await fetch(DB+'/'+k+'.json',{method:'PUT',body:JSON.stringify(mine[k]),keepalive:true});if(!r.ok)throw 0}
 function record(v){
@@ -303,7 +338,6 @@ function human(k){
   tri('#ffffff',[bx+2,by-ry+2,bx+12,by-ry+2,bx+7,by+4]);
   tri('#d62828',[bx+5,by-ry+3,bx+9,by-ry+3,bx+7,by+6]);
  }else if(isAziz){
-  // ياقة قميص مرتبة للدافور
   tri('#ffffff',[bx+2,by-ry+2,bx+11,by-ry+2,bx+6,by-2]);
  }
 
@@ -324,7 +358,6 @@ function human(k){
   rect(hx+2,hy-8,8,5,'#fff',1);rect(hx+4,hy-7,4,3,'#111');
   x.strokeStyle='#ffd94a';x.lineWidth=1.5;x.strokeRect(hx+2,hy-8,8,5);
  }else if(isAziz){
-  // تسريحة دافور مرتبة + نظارة طبية دائرية كبيرة
   oval(hx-2,hy-12,13,6,'#222');
   rect(hx-12,hy-13,4,7,'#222',2);
   oval(hx+6,hy-5,5,5,'#e0fbfc');
@@ -355,7 +388,6 @@ function human(k){
 
  arm(24,1,skinCol,isPotato?7:5,by-ry+8,by+8);
  if(isAziz){
-  // كتاب في يد عبد العزيز الدافور
   rect(bx+12,by-2,12,15,'#ff9f1c',2);
   rect(bx+14,by,8,11,'#fff4dc',1);
  }
