@@ -18,7 +18,7 @@ button:active:not(:disabled){transform:translateY(3px);box-shadow:0 2px 0 #b86b0
 input{font:600 1rem system-ui;padding:14px;border-radius:14px;border:2px solid #ffb347;background:#fff4dc;color:#2b1b3d;-webkit-user-select:text;user-select:text;text-align:center}
 
 [hidden]{display:none!important}
-.page{height:100%;max-width:460px;margin:auto;padding:24px;display:flex;flex-direction:column;justify-content:center;gap:14px;text-align:center}
+.page{position:relative;height:100%;max-width:460px;margin:auto;padding:24px;display:flex;flex-direction:column;justify-content:center;gap:14px;text-align:center}
 .page button{flex:none}
 .page h1{font-size:2.2rem}
 .big{font-size:5.5rem;animation:bob 1.6s ease-in-out infinite;filter:drop-shadow(0 8px 12px rgba(0,0,0,.35))}
@@ -26,6 +26,10 @@ input{font:600 1rem system-ui;padding:14px;border-radius:14px;border:2px solid #
 #change,.shopbtn,.leadbtn,#mute{flex:none;padding:7px 11px;font-size:.85rem;border-radius:12px;box-shadow:0 3px 0 rgba(0,0,0,.35)}
 #p1 .shopbtn{padding:16px;font-size:1.15rem;background:linear-gradient(180deg,#a3e8dc,#6bc2b4);box-shadow:0 5px 0 #3f8f82}
 #p1 .leadbtn{padding:16px;font-size:1.15rem;background:linear-gradient(180deg,#ffe066,#f5b700);box-shadow:0 5px 0 #a87b00}
+
+/* زر الأدمن في زاوية الصفحة الأولى */
+#adminBtn{position:absolute;top:16px;left:16px;width:42px;height:42px;padding:0;border-radius:14px;font-size:1.25rem;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.08);color:#fff4dc;border:1.5px solid rgba(255,255,255,.16);box-shadow:0 4px 10px rgba(0,0,0,.25)}
+#adminBtn.on{background:linear-gradient(180deg,#ffd94a,#f39c2b);color:#2b1b3d;border-color:#fff}
 
 /* صفحات المتجر والمتصدرين */
 #p3,#p4{justify-content:flex-start;height:auto;min-height:100%;gap:10px;padding-bottom:28px}
@@ -40,7 +44,9 @@ button:disabled{opacity:.5;cursor:default}
 
 /* قائمة المتصدرين المستقلة */
 .board-wrap{background:linear-gradient(180deg,rgba(75,52,104,.92),rgba(44,29,63,.95));border:1.5px solid rgba(255,217,74,.28);border-radius:20px;padding:12px;box-shadow:0 10px 26px rgba(0,0,0,.35)}
-#mode{margin:0 0 10px;font-size:.82rem;opacity:.8}
+#mode{margin:0 0 10px;font-size:.82rem;opacity:.85}
+#adminBar{display:flex;gap:8px;margin-bottom:10px}
+#adminBar button{padding:9px 12px;font-size:.85rem;border-radius:12px;background:linear-gradient(180deg,#ff6b6b,#d62828);color:#fff;box-shadow:0 3px 0 #8a1515}
 ol{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:7px}
 li{display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.06);padding:9px 10px;border-radius:14px;font-size:.96rem;border:1px solid rgba(255,255,255,.06)}
 li.top1{background:linear-gradient(90deg,rgba(255,217,74,.24),rgba(255,255,255,.06));border-color:rgba(255,217,74,.5)}
@@ -57,6 +63,7 @@ li.me{box-shadow:inset 0 0 0 2px #8fd3c8}
 </head>
 <body>
 <div class="page" id="p1">
+  <button id="adminBtn" type="button" aria-label="وضع الأدمن">🧠</button>
   <div class="big">🐪</div>
   <h1>هجّة الجمل</h1>
   <button id="go">يلا نبدأ</button>
@@ -76,9 +83,13 @@ li.me{box-shadow:inset 0 0 0 2px #8fd3c8}
 </div>
 
 <div class="page" id="p4" hidden>
-  <h1 id="leadTitle" style="cursor:pointer">🏆 المتصدرين</h1>
+  <h1 id="leadTitle">🏆 المتصدرين</h1>
   <div class="board-wrap">
     <p id="mode">جاري التحميل…</p>
+    <div id="adminBar" hidden>
+      <button id="wipeAll" type="button">🧹 تصفير الكل</button>
+      <button id="unbanAll" type="button" style="background:linear-gradient(180deg,#6bc2b4,#3f8f82);box-shadow:0 3px 0 #265c53">🔓 فك الحظر عن الأسماء</button>
+    </div>
     <ol id="board"></ol>
   </div>
   <button id="backLead" type="button">رجوع</button>
@@ -140,51 +151,90 @@ const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 nameBox.value=load('camel-name','');
 nameBox.addEventListener('input',()=>save('camel-name',nameBox.value));
 
-// إعدادات الأدمن للحذف النهائي
+// زر الأدمن 🧠 في الصفحة الأولى
 const ADMIN_PIN='2026';
-let isAdmin=false,tapCount=0,tapTimer=null,busyDelete=false;
-$('leadTitle').addEventListener('click',()=>{
- tapCount++;
- clearTimeout(tapTimer);
- tapTimer=setTimeout(()=>tapCount=0,1200);
- if(tapCount>=5){
-  tapCount=0;
-  if(isAdmin){isAdmin=false;render();return}
-  const pin=prompt('أدخل رمز الأدمن:');
-  if(pin===ADMIN_PIN){isAdmin=true;render()}
+let isAdmin=load('camel-is-admin',false),busyDelete=false;
+function syncAdminUI(){
+ const btn=$('adminBtn');
+ btn.textContent=isAdmin?'👑':'🧠';
+ btn.classList.toggle('on',isAdmin);
+ $('adminBar').hidden=!isAdmin;
+}
+$('adminBtn').addEventListener('click',()=>{
+ if(isAdmin){
+  if(confirm('وضع الأدمن مفعل حالياً 👑\nتبي تقفل وضع الأدمن؟')){
+   isAdmin=false;save('camel-is-admin',false);syncAdminUI();render();
+  }
+  return;
+ }
+ const pin=prompt('أدخل رمز الأدمن السري:');
+ if(pin===ADMIN_PIN){
+  isAdmin=true;save('camel-is-admin',true);syncAdminUI();render();
+  alert('تم تفعيل وضع الأدمن بنجاح 👑\nالحين تقدر تحذف أي اسم من المتصدرين نهائياً ومن عند الكل.');
+ }else if(pin!==null){
+  alert('الرمز غير صحيح!');
  }
 });
+syncAdminUI();
 
-const DB='https://jaml-d21f6-default-rtdb.firebaseio.com/scores';
+const BASE_DB='https://jaml-d21f6-default-rtdb.firebaseio.com';
+const DB=BASE_DB+'/scores';
+const BAN_DB=BASE_DB+'/banned_names';
 let dev=load('camel-dev','');if(!dev){dev=Date.now().toString(36)+Math.random().toString(36).slice(2,8);save('camel-dev',dev)}
-let mine=load('camel-mine',{}),banned=load('camel-banned',{}),all={},online=null,queue=Promise.resolve();
+let mine=load('camel-mine',{}),all={},bannedNames={},online=null,queue=Promise.resolve();
 const keyOf=n=>dev+'_'+[...n].reduce((h,c)=>(h*31+c.codePointAt(0))>>>0,7).toString(36);
-const valid=e=>e&&!e.deleted&&typeof e.n==='string'&&Number.isFinite(e.s)&&Number.isFinite(e.t);
+const cleanName=n=>String(n||'').trim().toLowerCase().replace(/[.#$\[\]\/]/g,'_');
+const isBanned=n=>Boolean(n&&bannedNames[cleanName(n)]);
+const valid=e=>e&&!e.deleted&&typeof e.n==='string'&&!isBanned(e.n)&&Number.isFinite(e.s)&&Number.isFinite(e.t);
 
 async function removeScore(k,name){
- if(!confirm('متأكد تبي تحذف "'+name+'" نهائياً؟'))return;
+ if(!confirm('متأكد تبي تحذف "'+name+'" نهائياً من عند الكل؟'))return;
  busyDelete=true;
- banned[k]=true;
- save('camel-banned',banned);
- all[k]={deleted:true,t:Date.now()};
- if(mine[k]){delete mine[k];save('camel-mine',mine)}
+ const cn=cleanName(name);
+ if(cn)bannedNames[cn]=true;
+ // نحذف كل السجلات اللي تحمل نفس الاسم في السيرفر
+ const toPurge=[k];
+ for(const [otherK,otherE] of Object.entries(all)){
+  if(otherE&&cleanName(otherE.n)===cn&&!toPurge.includes(otherK))toPurge.push(otherK);
+ }
+ for(const pk of toPurge){
+  all[pk]={deleted:true,t:Date.now()};
+  if(mine[pk]){delete mine[pk]}
+ }
+ save('camel-mine',mine);
  render();
  try{
-  // نحذف السجل ونضع علامة deleted:true حتى لو جهاز اللاعب الثاني شغال يمسح نسخته وما يرجع يرفعه
-  await fetch(DB+'/'+k+'.json',{method:'PUT',body:JSON.stringify({deleted:true,t:Date.now()})});
+  // نحط الاسم في قائمة الحظر المركزية في Firebase عشان يختفي من عند كل الأجهزة فوراً
+  if(cn)await fetch(BAN_DB+'/'+encodeURIComponent(cn)+'.json',{method:'PUT',body:JSON.stringify(true)});
+  await Promise.all(toPurge.map(pk=>fetch(DB+'/'+pk+'.json',{method:'PUT',body:JSON.stringify({deleted:true,t:Date.now()})})));
  }catch(e){}
  finally{
   busyDelete=false;
  }
 }
 
+$('wipeAll').addEventListener('click',async()=>{
+ if(!confirm('تحذير: هذا بيحذف كل الأسماء من المتصدرين عند الجميع! متأكد؟'))return;
+ busyDelete=true;
+ all={};mine={};save('camel-mine',mine);render();
+ try{await fetch(DB+'.json',{method:'DELETE'})}catch(e){}
+ finally{busyDelete=false;refresh()}
+});
+
+$('unbanAll').addEventListener('click',async()=>{
+ if(!confirm('تبي تفك الحظر عن الأسماء المحذوفة سابقاً؟'))return;
+ bannedNames={};
+ try{await fetch(BAN_DB+'.json',{method:'DELETE'})}catch(e){}
+ alert('تم فك الحظر عن جميع الأسماء.');
+});
+
 function render(){
  const list={...all},myName=nameBox.value.trim().slice(0,16);
  for(const [k,e] of Object.entries(mine)){
-  if(banned[k]||list[k]?.deleted){delete mine[k];save('camel-mine',mine);continue}
+  if(list[k]?.deleted||isBanned(e?.n)){delete mine[k];save('camel-mine',mine);continue}
   if(valid(e)&&!(list[k]?.s>e.s))list[k]=e;
  }
- const rows=Object.entries(list).filter(([k,e])=>!banned[k]&&valid(e)).sort(([,a],[,b])=>b.s-a.s).slice(0,50);
+ const rows=Object.entries(list).filter(([,e])=>valid(e)).sort(([,a],[,b])=>b.s-a.s).slice(0,50);
  $('board').replaceChildren(...rows.map(([k,e],i)=>{
   const li=document.createElement('li');
   if(i===0)li.className='top1';else if(i===1)li.className='top2';else if(i===2)li.className='top3';
@@ -205,32 +255,33 @@ function render(){
  $('mode').textContent=(isAdmin?'👑 وضع الأدمن مفعل · ':'')+(online===false?'غير متصل 📴':online?'مباشر 🟢':'جاري التحميل…');
 }
 async function send(k){
- if(banned[k]||all[k]?.deleted)return;
- const r=await fetch(DB+'/'+k+'.json',{method:'PUT',body:JSON.stringify(mine[k]),keepalive:true});
+ const entry=mine[k];
+ if(!entry||all[k]?.deleted||isBanned(entry.n))return;
+ const r=await fetch(DB+'/'+k+'.json',{method:'PUT',body:JSON.stringify(entry),keepalive:true});
  if(!r.ok)throw 0;
 }
 function record(v){
- const n=nameBox.value.trim().slice(0,16);if(!n)return;
+ const n=nameBox.value.trim().slice(0,16);if(!n||isBanned(n))return;
  const k=keyOf(n);
- if(banned[k]||all[k]?.deleted){
-  // إذا كان محذوف سابقاً وأنت الحين سجلت من جديد، نفك الحظر عن مفتاحك فقط
-  if(v>0){delete banned[k];save('camel-banned',banned)}else return;
- }
+ if(all[k]?.deleted)return;
  mine[k]={n,s:Math.max(v,mine[k]?.s||0,all[k]?.s||0),t:Date.now()};save('camel-mine',mine);render();
  queue=queue.then(()=>send(k)).catch(()=>{online=false;render()});
 }
 async function refresh(){
  if(busyDelete)return;
  try{
-  const r=await fetch(DB+'.json',{cache:'no-store'});if(!r.ok)throw 0;
-  const data=await r.json()||{};
-  all=data;
+  const [rScores,rBans]=await Promise.all([
+   fetch(DB+'.json',{cache:'no-store'}),
+   fetch(BAN_DB+'.json',{cache:'no-store'})
+  ]);
+  if(!rScores.ok)throw 0;
+  all=await rScores.json()||{};
+  if(rBans.ok)bannedNames=await rBans.json()||{};
   for(const k of Object.keys(mine)){
-   if(all[k]?.deleted){
-    // السيرفر يقول هذا الاسم انحذف، نحذفه من ذاكرة الجهاز نهائياً
+   if(all[k]?.deleted||isBanned(mine[k]?.n)){
     delete mine[k];
     save('camel-mine',mine);
-   }else if(!banned[k]&&valid(mine[k])&&!(all[k]?.s>=mine[k].s)){
+   }else if(valid(mine[k])&&!(all[k]?.s>=mine[k].s)){
     await send(k);
    }
   }
@@ -238,7 +289,7 @@ async function refresh(){
  }catch(e){online=false}
  render();
 }
-refresh();setInterval(()=>{if(!document.hidden)refresh()},5000);render();
+refresh();setInterval(()=>{if(!document.hidden)refresh()},4000);render();
 const keep=()=>{if(state==='run')record(score|0)};
 setInterval(keep,5000);addEventListener('pagehide',keep);document.addEventListener('visibilitychange',()=>{if(document.hidden)keep()});
 
