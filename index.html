@@ -12,12 +12,12 @@ header{gap:6px;display:flex;justify-content:space-between;align-items:center;fon
 h1{margin:0;font-size:1.2rem;text-shadow:0 2px 6px rgba(0,0,0,.4)}
 #stage{position:relative;flex:1;min-height:290px;border-radius:20px;overflow:hidden;touch-action:none;box-shadow:0 12px 30px rgba(0,0,0,.5);border:2px solid rgba(255,244,220,.18)}
 canvas{display:block;width:100%;height:100%}
-nav{position:absolute;inset:auto 12px 12px 12px;display:flex;justify-content:space-between;gap:14px;pointer-events:none;z-index:2}
+nav{position:absolute;inset:auto 12px 10px 12px;display:flex;justify-content:space-between;gap:14px;pointer-events:none;z-index:2}
 button{font:800 1.2rem system-ui;padding:18px;border:0;border-radius:16px;background:linear-gradient(180deg,#ffc567,#f39c2b);color:#2b1b3d;touch-action:none;box-shadow:0 5px 0 #b86b0d,0 8px 15px rgba(0,0,0,.3);transition:transform .06s,box-shadow .06s;cursor:pointer}
 button:active:not(:disabled){transform:translateY(3px);box-shadow:0 2px 0 #b86b0d}
-nav button{pointer-events:auto;width:44%;max-width:190px;padding:18px 10px;font-size:1.15rem;border-radius:18px;backdrop-filter:blur(6px);background:rgba(255,187,71,.78);border:1.5px solid rgba(255,255,255,.35);box-shadow:0 4px 12px rgba(0,0,0,.35)}
+nav button{pointer-events:auto;width:45%;max-width:190px;padding:12px 10px;font-size:1.05rem;border-radius:15px;backdrop-filter:blur(4px);background:rgba(255,187,71,.72);border:1.5px solid rgba(255,255,255,.35);box-shadow:0 4px 12px rgba(0,0,0,.3)}
 nav button:active{transform:scale(.95);background:rgba(255,187,71,.95)}
-#duck{background:rgba(143,211,200,.78);box-shadow:0 4px 12px rgba(0,0,0,.35)}
+#duck{background:rgba(143,211,200,.72);box-shadow:0 4px 12px rgba(0,0,0,.3)}
 #duck:active{background:rgba(143,211,200,.95)}
 input{font:600 1rem system-ui;padding:14px;border-radius:14px;border:2px solid #ffb347;background:#fff4dc;color:#2b1b3d;-webkit-user-select:text;user-select:text;text-align:center}
 
@@ -114,8 +114,8 @@ button:disabled{opacity:.5;cursor:default}
 
 <script>
 const $=id=>document.getElementById(id),cv=$('c');let x=cv.getContext('2d');
-const W=600;let H=360,G=285;
-function size(){const r=cv.getBoundingClientRect(),d=devicePixelRatio||1;if(!r.width)return;H=W*r.height/r.width;G=H-72;cv.width=r.width*d;cv.height=r.height*d;x.setTransform(cv.width/W,0,0,cv.width/W,0,0)}
+const W=600;let H=360,G=240;
+function size(){const r=cv.getBoundingClientRect(),d=devicePixelRatio||1;if(!r.width)return;H=W*r.height/r.width;G=H-145;cv.width=r.width*d;cv.height=r.height*d;x.setTransform(cv.width/W,0,0,cv.width/W,0,0)}
 addEventListener('resize',size);size();
 
 let AC=null,muted=false;
@@ -412,7 +412,6 @@ function spawn(){
  if(k==='bird')o.up=56;
  obs.push(o);next=(330+Math.random()*250)/speed+.24;
  if(Math.random()<.65){const high=Math.random()<.5,a=high?o.x-20:o.x+next*speed/2-30;for(let i=0;i<3;i++)items.push({k:'coin',x:a+i*30,h:high?112:32})}
- // تقليل نسبة ظهور القدرات إلى 6% لزيادة التنافس
  if(Math.random()<.06){const pk=['mag','shield','turbo'][Math.random()*3|0];powerups.push({k:pk,x:o.x+next*speed*.65,h:68})}
 }
 
@@ -462,9 +461,8 @@ function frame(now){
  if(state==='run'){
   t+=dt;speed=Math.min(640,speed+7*dt);
   magT=Math.max(0,magT-dt);turboT=Math.max(0,turboT-dt);shieldT=Math.max(0,shieldT-dt);safe=Math.max(0,safe-dt);
-  if(shieldT===0&&shield>0)shield=0; // انتهاء مدة الدرع المؤقت
+  if(shieldT===0&&shield>0)shield=0;
 
-  // قدرات الحيوانات صارت دورية مؤقتة لزيادة التنافس
   if(skin==='fox'){
    petCd-=dt;
    if(petCd<=0){magT=5;petCd=18;sfx('pow');burst(100,G-y-25,'#ff4d6d',10)}
